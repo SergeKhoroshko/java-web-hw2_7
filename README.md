@@ -4,6 +4,15 @@ A small Java application for the course *Розробка веб-застосу�
 It connects to an H2 database, creates the schema, fills the tables and runs
 SELECT queries that are stored as `.sql` files, returning the rows as Java objects.
 
+The repository holds both stages of the homework:
+
+| Tag | Content |
+|---|---|
+| `hw2-task5` | Tasks 1–5: `Database`, `DatabaseInitService`, `DatabasePopulateService`, `DatabaseQueryService` on plain `Statement` |
+| `hw2-task7` | Tasks 6–7: every parameterised query moved to `PreparedStatement` |
+
+The tip of `main` is the final state.
+
 ## Stack
 
 - Java 21
@@ -82,6 +91,11 @@ List<MaxProjectCountClient> clients = new DatabaseQueryService().findMaxProjects
   inside a string literal or inside a comment. `SqlScript` walks the text and
   tracks quotes and comments, so such a semicolon does not cut a statement in
   half.
+- **`PreparedStatement` everywhere.** Task 6 only asks for it where a query
+  takes parameters. Using the same path for the queries without parameters
+  keeps one code style instead of two, at no cost. Before this change the two
+  parameterised queries built their SQL by string concatenation — see the
+  `hw2-task5` tag — which is exactly the pattern task 6 asks you to remove.
 - **Records for the results.** The task shows a result class with private
   fields as an example. Java 21 records express the same thing — a name and a
   set of typed components — with no boilerplate.

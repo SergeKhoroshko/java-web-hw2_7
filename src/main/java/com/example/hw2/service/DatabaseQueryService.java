@@ -10,9 +10,9 @@ import com.example.hw2.model.ProjectPrice;
 import com.example.hw2.model.WorkerByLevel;
 import com.example.hw2.model.YoungestEldestWorker;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,7 +21,9 @@ import java.util.List;
  * Runs the SELECT queries stored in the {@code sql} directory and turns the
  * rows into Java objects.
  * <p>
- * There is one method per {@code .sql} file.
+ * There is one method per {@code .sql} file. Every query goes through a
+ * {@link PreparedStatement}: the two queries that take parameters need it for
+ * safety, and using the same path for the rest keeps the code uniform.
  */
 public class DatabaseQueryService {
 
@@ -73,12 +75,12 @@ public class DatabaseQueryService {
      * @return the projects ordered by that client
      */
     public List<ClientProject> findProjectsByClient(String clientName) {
-        String sql = fillPlaceholders(singleStatement("find_projects_by_client.sql"), clientName);
-        return execute(sql, "find_projects_by_client.sql",
+        return query("find_projects_by_client.sql",
                 rs -> new ClientProject(
                         rs.getString("name"),
                         rs.getObject("start_date", LocalDate.class),
-                        rs.getObject("finish_date", LocalDate.class)));
+                        rs.getObject("finish_date", LocalDate.class)),
+                clientName);
     }
 
     /**
@@ -87,54 +89,40 @@ public class DatabaseQueryService {
      * @return the matching workers, highest salary first
      */
     public List<WorkerByLevel> findWorkersByLevelAndMinSalary(String level, int minSalary) {
-        String sql = fillPlaceholders(
-                singleStatement("find_workers_by_level_and_min_salary.sql"), level, minSalary);
-        return execute(sql, "find_workers_by_level_and_min_salary.sql",
+        return query("find_workers_by_level_and_min_salary.sql",
                 rs -> new WorkerByLevel(
                         rs.getString("name"),
                         rs.getString("level"),
-                        rs.getInt("salary")));
+                        rs.getInt("salary")),
+                level, minSalary);
     }
 
     // ---------- shared plumbing ----------
 
-    /** Reads a file without parameters and runs it as it is. */
-    private <T> List<T> query(String fileName, RowMapper<T> mapper) {
-        return execute(singleStatement(fileName), fileName, mapper);
-    }
+    /**
+     * Reads the file, runs it as a prepared statement and maps every row.
+     *
+     * @param fileName name of the file inside the {@code sql} directory
+     * @param mapper   turns one row into an object
+     * @param params   values for the {@code ?} placeholders, in order
+     */
+    private <T> List<T> query(String fileName, RowMapper<T> mapper, Object... params) {
+        String sql = singleStatement(fileName);
 
-    /** Runs the statement and maps every row. */
-    private <T> List<T> execute(String sql, String fileName, RowMapper<T> mapper) {
-        try (Statement statement = Database.getInstance().getConnection().createStatement();
-             ResultSet resultSet = statement.executeQuery(sql)) {
-            List<T> rows = new ArrayList<>();
-            while (resultSet.next()) {
-                rows.add(mapper.map(resultSet));
+        try (PreparedStatement statement = Database.getInstance().getConnection().prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                statement.setObject(i + 1, params[i]);
             }
-            return rows;
+            try (ResultSet resultSet = statement.executeQuery()) {
+                List<T> rows = new ArrayList<>();
+                while (resultSet.next()) {
+                    rows.add(mapper.map(resultSet));
+                }
+                return rows;
+            }
         } catch (SQLException e) {
             throw new IllegalStateException("Cannot run the query from " + fileName, e);
         }
-    }
-
-    /** Puts the values into the {@code ?} placeholders of the query text. */
-    private String fillPlaceholders(String sql, Object... params) {
-        String result = sql;
-        for (Object param : params) {
-            int index = result.indexOf('?');
-            if (index < 0) {
-                throw new IllegalStateException("More parameters than placeholders in the query");
-            }
-            result = result.substring(0, index) + literal(param) + result.substring(index + 1);
-        }
-        return result;
-    }
-
-    private String literal(Object param) {
-        if (param instanceof Number) {
-            return param.toString();
-        }
-        return "'" + String.valueOf(param).replace("'", "''") + "'";
     }
 
     /** Each query file must hold exactly one statement. */
