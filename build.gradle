@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.example'
+version = '1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'com.h2database:h2:2.3.232'
+
+    testImplementation platform('org.junit:junit-bom:5.11.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+    // The services read the sql/ folder relative to the working directory.
+    workingDir = projectDir
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        showStandardStreams = false
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// Convenience tasks: the three services can be started without the IDE.
+// The working directory is the project root, so the sql/ folder resolves.
+def service = { String taskName, String mainClass, String description ->
+    tasks.register(taskName, JavaExec) {
+        it.group = 'application'
+        it.description = description
+        it.classpath = sourceSets.main.runtimeClasspath
+        it.mainClass = mainClass
+        it.workingDir = projectDir
+    }
+}
+
+service('initDb',     'com.example.hw2.service.DatabaseInitService',     'Create the database schema from sql/init_db.sql')
+service('populateDb', 'com.example.hw2.service.DatabasePopulateService', 'Fill the tables from sql/populate_db.sql')
+service('runQueries', 'com.example.hw2.service.DatabaseQueryService',    'Run every query method and print the results')
